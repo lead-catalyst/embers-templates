@@ -3,6 +3,22 @@
   "nodes": [
     {
       "parameters": {
+        "content": "## Embers Job Change, Funding & Hiring Radar to Slack\n\n### How it works\nListens for Embers `lead.changed` webhooks (when a warm LinkedIn lead changes roles or their company raises funding, hires key leaders, or expands a team), verifies the Standard Webhooks HMAC-SHA256 signature, and posts an actionable expansion/renewal alert to Slack with the verified source link.\n\n### Setup\n1. On self-hosted n8n, set `NODE_FUNCTION_ALLOW_BUILTIN=crypto`.\n2. Activate this workflow and copy the **Production URL** from **Embers Change Webhook**.\n3. In Embers (Solo plan or above), go to **Integrations -> Webhooks -> Add endpoint**, paste the Production URL, enable the `lead.changed` event, and save the `whsec_` signing secret as `EMBERS_WEBHOOK_SECRET`.\n4. Connect your Slack credential and replace `<YOUR_SLACK_CHANNEL>`.\n\n### Customization\nFilter `data.change.kind` (e.g., funding, acquisition, team_hiring, or person role change) to route different triggers to dedicated account owners. Docs: https://useembers.com/help/integrations/n8n/",
+        "height": 420,
+        "width": 560,
+        "color": 3
+      },
+      "id": "note-overview-2",
+      "name": "Overview & Setup",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        200,
+        20
+      ]
+    },
+    {
+      "parameters": {
         "httpMethod": "POST",
         "path": "embers-lead-changed",
         "options": {
@@ -14,8 +30,8 @@
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
       "position": [
-        240,
-        300
+        260,
+        520
       ]
     },
     {
@@ -27,13 +43,13 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        480,
-        300
+        540,
+        520
       ]
     },
     {
       "parameters": {
-        "channel": "#account-signals",
+        "channel": "<YOUR_SLACK_CHANNEL>",
         "text": "=*Signal Trigger: {{ $json.data.change.label }} ({{ $json.data.change.about }})*\n*Lead:* {{ $json.data.lead.name }} \u2014 {{ $json.data.lead.title }} at {{ $json.data.lead.company }} (Score {{ $json.data.lead.score }})\n*Summary:* {{ $json.data.change.summary }}\n*Source:* {{ $json.data.change.source_label }} \u2014 {{ $json.data.change.source_url }}\n*LinkedIn:* {{ $json.data.lead.linkedin_url }}"
       },
       "id": "node-slack-change",
@@ -41,8 +57,8 @@
       "type": "n8n-nodes-base.slack",
       "typeVersion": 2.2,
       "position": [
-        760,
-        300
+        840,
+        520
       ]
     }
   ],

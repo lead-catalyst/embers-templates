@@ -3,6 +3,22 @@
   "nodes": [
     {
       "parameters": {
+        "content": "## Embers High-Intent LinkedIn Commenters to Instantly\n\n### How it works\nReceives Embers `lead.created` webhooks, verifies the HMAC-SHA256 signature, and filters strictly for ICP-matched buyers who left an **exact-timestamp comment** (`engaged_at_precision === 'exact'` and `comment_text.length > 12`) on a tracked post or competitor's post. Pushes leads with a stored work email straight into an Instantly v2 campaign with the verbatim comment snippet attached as custom variables.\n\n### Setup\n1. On self-hosted n8n, set `NODE_FUNCTION_ALLOW_BUILTIN=crypto`.\n2. Activate this workflow and register the **Production URL** in Embers (**Integrations -> Webhooks -> Add endpoint**, event `lead.created`).\n3. Set three n8n environment variables: `EMBERS_WEBHOOK_SECRET`, `INSTANTLY_API_KEY`, and `INSTANTLY_CAMPAIGN_ID`.\n4. Click **Send test** in Embers to confirm signature verification passes.\n\n### Customization\nAdd an AI node before Instantly to turn `comment.comment_text` into a 1-sentence personalized opening line, or swap the HTTP node for Smartlead or HeyReach. Docs: https://useembers.com/help/integrations/n8n/",
+        "height": 420,
+        "width": 560,
+        "color": 3
+      },
+      "id": "note-overview-3",
+      "name": "Overview & Setup",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        200,
+        20
+      ]
+    },
+    {
+      "parameters": {
         "httpMethod": "POST",
         "path": "embers-comment-intent",
         "options": {
@@ -14,8 +30,8 @@
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
       "position": [
-        220,
-        300
+        260,
+        520
       ]
     },
     {
@@ -27,8 +43,8 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        480,
-        300
+        540,
+        520
       ]
     },
     {
@@ -53,8 +69,8 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        760,
-        300
+        840,
+        520
       ]
     }
   ],

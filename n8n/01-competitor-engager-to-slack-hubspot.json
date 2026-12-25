@@ -3,6 +3,54 @@
   "nodes": [
     {
       "parameters": {
+        "content": "## Embers LinkedIn Signals to Slack & HubSpot\n\n### How it works\nReceives newly qualified LinkedIn buyer leads (`lead.created`) from Embers signed webhooks, verifies the Standard Webhooks HMAC-SHA256 signature (`whsec_`), filters out test events and leads scoring below `70`, then alerts your team in Slack with the exact LinkedIn signal and upserts the contact in HubSpot.\n\n### Setup\n1. On self-hosted n8n, set `NODE_FUNCTION_ALLOW_BUILTIN=crypto`.\n2. Activate this workflow and copy the **Production URL** from the Webhook node.\n3. In Embers (Solo plan or above), go to **Integrations -> Webhooks -> Add endpoint**, paste the Production URL, subscribe to `lead.created`, and copy the `whsec_` signing secret.\n4. Set `EMBERS_WEBHOOK_SECRET` in your n8n environment variables, connect Slack and HubSpot credentials, and replace `<YOUR_SLACK_CHANNEL>`.\n5. Click **Send test** in Embers to verify HMAC validation.\n\n### Customization\nAdjust the ICP score threshold (`>= 70`) in **Hot ICP Fit** or route leads to Salesforce, Attio, or Pipedrive instead of HubSpot. Docs: https://useembers.com/help/integrations/n8n/",
+        "height": 420,
+        "width": 560,
+        "color": 3
+      },
+      "id": "note-overview-1",
+      "name": "Overview & Setup",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        180,
+        20
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### 1. Receive & Verify HMAC\nAccepts raw bytes from Embers, checks timestamp tolerance (300s), and validates the `v1` HMAC-SHA256 signature.",
+        "height": 260,
+        "width": 470,
+        "color": 5
+      },
+      "id": "note-sec-1a",
+      "name": "Stage 1: Verify Webhook",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        190,
+        460
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### 2. Filter & Route to Slack + HubSpot\nPasses only ICP-matched leads scoring 70+ to Slack and HubSpot.",
+        "height": 440,
+        "width": 580,
+        "color": 4
+      },
+      "id": "note-sec-1b",
+      "name": "Stage 2: Filter & Route",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        720,
+        340
+      ]
+    },
+    {
+      "parameters": {
         "httpMethod": "POST",
         "path": "embers-lead-created",
         "options": {
@@ -15,7 +63,7 @@
       "typeVersion": 2,
       "position": [
         240,
-        300
+        520
       ]
     },
     {
@@ -27,8 +75,8 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        480,
-        300
+        500,
+        520
       ]
     },
     {
@@ -63,13 +111,13 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
       "position": [
-        720,
-        300
+        780,
+        520
       ]
     },
     {
       "parameters": {
-        "channel": "#warm-linkedin-leads",
+        "channel": "<YOUR_SLACK_CHANNEL>",
         "text": "=*Hot Embers Lead (Score {{ $json.data.lead.score }}/100)*\n*{{ $json.data.lead.name }}* \u2014 {{ $json.data.lead.title }} at {{ $json.data.lead.company }}\n*Why ICP:* {{ $json.data.lead.icp_reason }}\n*Signal:* {{ $json.data.engagement.recent[0]?.engagement_type || 'engagement' }} on {{ $json.data.engagement.recent[0]?.post_author_name || 'watched post' }}\n*Profile:* {{ $json.data.lead.linkedin_url }}\n*Email:* {{ $json.data.lead.contact?.email || 'Not stored yet' }}"
       },
       "id": "node-slack",
@@ -77,8 +125,8 @@
       "type": "n8n-nodes-base.slack",
       "typeVersion": 2.2,
       "position": [
-        980,
-        200
+        1080,
+        420
       ]
     },
     {
@@ -100,8 +148,8 @@
       "type": "n8n-nodes-base.hubspot",
       "typeVersion": 2,
       "position": [
-        980,
-        400
+        1080,
+        640
       ]
     }
   ],
