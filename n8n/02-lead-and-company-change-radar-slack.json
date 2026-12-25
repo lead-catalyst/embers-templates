@@ -1,0 +1,76 @@
+{
+  "name": "Embers Lead & Company Change Radar to Slack",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "embers-lead-changed",
+        "options": {
+          "rawBody": true
+        }
+      },
+      "id": "node-wh-change",
+      "name": "Embers Change Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\nconst secret = $env.EMBERS_WEBHOOK_SECRET;\nconst headers = $input.first().json.headers;\nconst rawBody = await this.helpers.getBinaryDataBuffer(0, 'data');\nconst id = headers['webhook-id'];\nconst timestamp = headers['webhook-timestamp'];\nif (!id || !timestamp || Math.abs(Date.now() / 1000 - Number(timestamp)) > 300) {\n  throw new Error('Invalid Embers timestamp');\n}\nconst key = Buffer.from(secret.replace(/^whsec_/, ''), 'base64');\nconst expected = crypto.createHmac('sha256', key).update(`${id}.${timestamp}.`).update(rawBody).digest();\nconst ok = String(headers['webhook-signature'] || '').split(' ').some((e) => {\n  const b = Buffer.from(e.split(',')[1] || '', 'base64');\n  return b.length === expected.length && crypto.timingSafeEqual(b, expected);\n});\nif (!ok) throw new Error('Bad signature');\nconst ev = JSON.parse(rawBody.toString('utf8'));\nif (ev.type !== 'lead.changed') return [];\nreturn [{ json: ev }];"
+      },
+      "id": "node-verify-change",
+      "name": "Verify & Filter lead.changed",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "channel": "#account-signals",
+        "text": "=*Signal Trigger: {{ $json.data.change.label }} ({{ $json.data.change.about }})*\n*Lead:* {{ $json.data.lead.name }} \u2014 {{ $json.data.lead.title }} at {{ $json.data.lead.company }} (Score {{ $json.data.lead.score }})\n*Summary:* {{ $json.data.change.summary }}\n*Source:* {{ $json.data.change.source_label }} \u2014 {{ $json.data.change.source_url }}\n*LinkedIn:* {{ $json.data.lead.linkedin_url }}"
+      },
+      "id": "node-slack-change",
+      "name": "Post Account Trigger to Slack",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        760,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Embers Change Webhook": {
+      "main": [
+        [
+          {
+            "node": "Verify & Filter lead.changed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify & Filter lead.changed": {
+      "main": [
+        [
+          {
+            "node": "Post Account Trigger to Slack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

@@ -1,0 +1,88 @@
+{
+  "name": "Embers High-Intent Commenter to Personalized Sequencer Push",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "embers-comment-intent",
+        "options": {
+          "rawBody": true
+        }
+      },
+      "id": "node-wh-comment",
+      "name": "Embers Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\nconst secret = $env.EMBERS_WEBHOOK_SECRET;\nconst headers = $input.first().json.headers;\nconst rawBody = await this.helpers.getBinaryDataBuffer(0, 'data');\nconst id = headers['webhook-id'];\nconst timestamp = headers['webhook-timestamp'];\nif (!id || !timestamp || Math.abs(Date.now() / 1000 - Number(timestamp)) > 300) throw new Error('Stale webhook');\nconst key = Buffer.from(secret.replace(/^whsec_/, ''), 'base64');\nconst expected = crypto.createHmac('sha256', key).update(`${id}.${timestamp}.`).update(rawBody).digest();\nconst ok = String(headers['webhook-signature'] || '').split(' ').some((e) => {\n  const b = Buffer.from(e.split(',')[1] || '', 'base64');\n  return b.length === expected.length && crypto.timingSafeEqual(b, expected);\n});\nif (!ok) throw new Error('Bad signature');\nconst ev = JSON.parse(rawBody.toString('utf8'));\nif (ev.type === 'webhook.test' || ev.data?.is_test) return [];\nconst recent = ev.data?.engagement?.recent || [];\nconst exactComment = recent.find((r) => r.engaged_at_precision === 'exact' && r.engagement_category === 'comment' && (r.comment_text || '').trim().length > 12);\nif (!exactComment || !ev.data?.lead?.icp_match) return [];\nreturn [{ json: { webhookId: ev.id, lead: ev.data.lead, comment: exactComment } }];"
+      },
+      "id": "node-exact-comment",
+      "name": "Verify HMAC + Exact Comment Filter",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.instantly.ai/api/v2/leads",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $env.INSTANTLY_API_KEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ campaign: $env.INSTANTLY_CAMPAIGN_ID, email: $json.lead.contact?.email, first_name: ($json.lead.name || '').split(' ')[0], company_name: $json.lead.company, custom_variables: { linkedin_urn: $json.lead.linkedin_urn, embers_score: String($json.lead.score), comment_snippet: $json.comment.comment_text.slice(0, 180), post_author: $json.comment.post_author_name, post_url: $json.comment.post_url } }) }}"
+      },
+      "id": "node-instantly",
+      "name": "Add to Instantly Campaign (if Email Stored)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        760,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Embers Webhook": {
+      "main": [
+        [
+          {
+            "node": "Verify HMAC + Exact Comment Filter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify HMAC + Exact Comment Filter": {
+      "main": [
+        [
+          {
+            "node": "Add to Instantly Campaign (if Email Stored)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

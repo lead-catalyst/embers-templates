@@ -1,0 +1,151 @@
+{
+  "name": "Embers Competitor Engager to Slack + HubSpot (HMAC Verified)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "embers-lead-created",
+        "options": {
+          "rawBody": true
+        }
+      },
+      "id": "node-webhook",
+      "name": "Embers Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\nconst TOLERANCE_SECONDS = 300;\nconst secret = $env.EMBERS_WEBHOOK_SECRET;\nif (!secret) throw new Error('Set EMBERS_WEBHOOK_SECRET env var');\n\nconst headers = $input.first().json.headers;\nconst rawBody = await this.helpers.getBinaryDataBuffer(0, 'data');\n\nconst id = headers['webhook-id'];\nconst timestamp = headers['webhook-timestamp'];\nconst age = Math.abs(Date.now() / 1000 - Number(timestamp));\nif (!id || !timestamp || !(age <= TOLERANCE_SECONDS)) {\n  throw new Error('Missing Embers headers or stale timestamp');\n}\n\nconst key = Buffer.from(secret.replace(/^whsec_/, ''), 'base64');\nconst expected = crypto\n  .createHmac('sha256', key)\n  .update(`${id}.${timestamp}.`)\n  .update(rawBody)\n  .digest();\n\nconst verified = String(headers['webhook-signature'] || '')\n  .split(' ')\n  .some((entry) => {\n    const received = Buffer.from(entry.split(',')[1] || '', 'base64');\n    return received.length === expected.length && crypto.timingSafeEqual(received, expected);\n  });\n\nif (!verified) throw new Error('Invalid Embers webhook signature');\n\nconst payload = JSON.parse(rawBody.toString('utf8'));\nif (payload.type === 'webhook.test' || payload.data?.is_test) return [];\nreturn [{ json: payload }];"
+      },
+      "id": "node-verify",
+      "name": "Verify Embers HMAC",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.data.lead.icp_match }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            },
+            {
+              "leftValue": "={{ $json.data.lead.score }}",
+              "rightValue": 70,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "node-filter",
+      "name": "Hot ICP Fit (>= 70)",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        720,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "channel": "#warm-linkedin-leads",
+        "text": "=*Hot Embers Lead (Score {{ $json.data.lead.score }}/100)*\n*{{ $json.data.lead.name }}* \u2014 {{ $json.data.lead.title }} at {{ $json.data.lead.company }}\n*Why ICP:* {{ $json.data.lead.icp_reason }}\n*Signal:* {{ $json.data.engagement.recent[0]?.engagement_type || 'engagement' }} on {{ $json.data.engagement.recent[0]?.post_author_name || 'watched post' }}\n*Profile:* {{ $json.data.lead.linkedin_url }}\n*Email:* {{ $json.data.lead.contact?.email || 'Not stored yet' }}"
+      },
+      "id": "node-slack",
+      "name": "Alert Slack",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        980,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "resource": "contact",
+        "operation": "upsert",
+        "email": "={{ $json.data.lead.contact?.email }}",
+        "additionalFields": {
+          "firstName": "={{ ($json.data.lead.name || '').split(' ')[0] }}",
+          "lastName": "={{ ($json.data.lead.name || '').split(' ').slice(1).join(' ') }}",
+          "jobTitle": "={{ $json.data.lead.title }}",
+          "companyName": "={{ $json.data.lead.company }}",
+          "websiteUrl": "={{ $json.data.lead.company_website }}"
+        }
+      },
+      "id": "node-hubspot",
+      "name": "Upsert HubSpot Contact",
+      "type": "n8n-nodes-base.hubspot",
+      "typeVersion": 2,
+      "position": [
+        980,
+        400
+      ]
+    }
+  ],
+  "connections": {
+    "Embers Webhook": {
+      "main": [
+        [
+          {
+            "node": "Verify Embers HMAC",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify Embers HMAC": {
+      "main": [
+        [
+          {
+            "node": "Hot ICP Fit (>= 70)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hot ICP Fit (>= 70)": {
+      "main": [
+        [
+          {
+            "node": "Alert Slack",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Upsert HubSpot Contact",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
