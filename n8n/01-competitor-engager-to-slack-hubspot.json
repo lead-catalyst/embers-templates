@@ -3,197 +3,172 @@
   "nodes": [
     {
       "parameters": {
-        "content": "## Embers LinkedIn Signals to Slack & HubSpot\n\n### How it works\nReceives newly qualified LinkedIn buyer leads (`lead.created`) from Embers signed webhooks, verifies the Standard Webhooks HMAC-SHA256 signature (`whsec_`), filters out test events and leads scoring below `70`, then alerts your team in Slack with the exact LinkedIn signal and upserts the contact in HubSpot.\n\n### Setup\n1. On self-hosted n8n, set `NODE_FUNCTION_ALLOW_BUILTIN=crypto`.\n2. Activate this workflow and copy the **Production URL** from the Webhook node.\n3. In Embers (Solo plan or above), go to **Integrations -> Webhooks -> Add endpoint**, paste the Production URL, subscribe to `lead.created`, and copy the `whsec_` signing secret.\n4. Set `EMBERS_WEBHOOK_SECRET` in your n8n environment variables, connect Slack and HubSpot credentials, and replace `<YOUR_SLACK_CHANNEL>`.\n5. Click **Send test** in Embers to verify HMAC validation.\n\n### Customization\nAdjust the ICP score threshold (`>= 70`) in **Hot ICP Fit** or route leads to Salesforce, Attio, or Pipedrive instead of HubSpot. Docs: https://useembers.com/help/integrations/n8n/",
-        "height": 420,
-        "width": 560,
-        "color": 3
+        "content": "## Embers Competitor Engager to Slack + HubSpot (HMAC Verified)\n\n### How it works\n\nThis workflow receives competitor-engagement events from Embers through a webhook, verifies the request with an HMAC check, and filters for high-fit prospects with an ICP score of 70 or higher. Qualified events are then sent to Slack for visibility and upserted into HubSpot as contacts.\n\n### Setup steps\n\n- Configure the Embers webhook URL to point to the n8n Webhook node.\n- Set the shared HMAC secret used by the verification code so incoming Embers payloads can be authenticated.\n- Connect Slack credentials and choose the destination channel for competitor-engagement alerts.\n- Connect HubSpot credentials and confirm the contact upsert field mappings, such as email, company, ICP score, and engagement details.\n\n### Customization\n\nAdjust the ICP threshold in the IF node, change the Slack message format, or modify the HubSpot property mappings to match your sales process.",
+        "width": 480,
+        "height": 752
       },
-      "id": "note-overview-1",
-      "name": "Overview & Setup",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
-      "position": [
-        180,
-        20
-      ]
+      "position": [-368, 176],
+      "id": "66bde7df-693e-4e48-8a14-b76190728ec6",
+      "name": "Sticky Note"
     },
     {
       "parameters": {
-        "content": "### 1. Receive & Verify HMAC\nAccepts raw bytes from Embers, checks timestamp tolerance (300s), and validates the `v1` HMAC-SHA256 signature.",
-        "height": 260,
-        "width": 470,
-        "color": 5
+        "content": "## Receive and qualify events\n\nA left-to-right intake cluster that receives Embers webhook events, verifies their HMAC signature, and checks whether the prospect meets the hot ICP fit threshold.",
+        "width": 736,
+        "height": 320,
+        "color": 7
       },
-      "id": "note-sec-1a",
-      "name": "Stage 1: Verify Webhook",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
-      "position": [
-        190,
-        460
-      ]
+      "position": [192, 368],
+      "id": "8c0b5684-2d1a-4282-a4de-a3de7e01d0f7",
+      "name": "Sticky Note1"
     },
     {
       "parameters": {
-        "content": "### 2. Filter & Route to Slack + HubSpot\nPasses only ICP-matched leads scoring 70+ to Slack and HubSpot.",
-        "height": 440,
-        "width": 580,
-        "color": 4
+        "content": "## Notify and update systems\n\nA right-side output cluster that handles qualified prospects by sending a Slack alert and upserting the contact into HubSpot.",
+        "width": 240,
+        "height": 624,
+        "color": 7
       },
-      "id": "note-sec-1b",
-      "name": "Stage 2: Filter & Route",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
-      "position": [
-        720,
-        340
-      ]
+      "position": [1040, 176],
+      "id": "8b8ce5cc-e791-4d34-b003-07482bbcdcac",
+      "name": "Sticky Note2"
     },
     {
+      "id": "node-webhook",
+      "name": "When Embers Lead Created",
+      "type": "n8n-nodes-base.webhook",
+      "position": [240, 520],
       "parameters": {
-        "httpMethod": "POST",
         "path": "embers-lead-created",
         "options": {
           "rawBody": true
-        }
+        },
+        "httpMethod": "POST"
       },
-      "id": "node-webhook",
-      "name": "Embers Webhook",
-      "type": "n8n-nodes-base.webhook",
-      "typeVersion": 2,
-      "position": [
-        240,
-        520
-      ]
+      "typeVersion": 2
     },
     {
+      "id": "node-verify",
+      "name": "Verify HMAC Signature",
+      "type": "n8n-nodes-base.code",
+      "position": [500, 520],
       "parameters": {
         "jsCode": "const crypto = require('crypto');\nconst TOLERANCE_SECONDS = 300;\nconst secret = $env.EMBERS_WEBHOOK_SECRET;\nif (!secret) throw new Error('Set EMBERS_WEBHOOK_SECRET env var');\n\nconst headers = $input.first().json.headers;\nconst rawBody = await this.helpers.getBinaryDataBuffer(0, 'data');\n\nconst id = headers['webhook-id'];\nconst timestamp = headers['webhook-timestamp'];\nconst age = Math.abs(Date.now() / 1000 - Number(timestamp));\nif (!id || !timestamp || !(age <= TOLERANCE_SECONDS)) {\n  throw new Error('Missing Embers headers or stale timestamp');\n}\n\nconst key = Buffer.from(secret.replace(/^whsec_/, ''), 'base64');\nconst expected = crypto\n  .createHmac('sha256', key)\n  .update(`${id}.${timestamp}.`)\n  .update(rawBody)\n  .digest();\n\nconst verified = String(headers['webhook-signature'] || '')\n  .split(' ')\n  .some((entry) => {\n    const received = Buffer.from(entry.split(',')[1] || '', 'base64');\n    return received.length === expected.length && crypto.timingSafeEqual(received, expected);\n  });\n\nif (!verified) throw new Error('Invalid Embers webhook signature');\n\nconst payload = JSON.parse(rawBody.toString('utf8'));\nif (payload.type === 'webhook.test' || payload.data?.is_test) return [];\nreturn [{ json: payload }];"
       },
-      "id": "node-verify",
-      "name": "Verify Embers HMAC",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        500,
-        520
-      ]
+      "typeVersion": 2
     },
     {
+      "id": "node-filter",
+      "name": "If ICP Fit >= 70",
+      "type": "n8n-nodes-base.if",
+      "position": [780, 520],
       "parameters": {
         "conditions": {
           "options": {
             "version": 2
           },
+          "combinator": "and",
           "conditions": [
             {
-              "leftValue": "={{ $json.data.lead.icp_match }}",
-              "rightValue": true,
               "operator": {
                 "type": "boolean",
                 "operation": "true"
-              }
+              },
+              "leftValue": "={{ $json.data.lead.icp_match }}",
+              "rightValue": true
             },
             {
-              "leftValue": "={{ $json.data.lead.score }}",
-              "rightValue": 70,
               "operator": {
                 "type": "number",
                 "operation": "gte"
-              }
+              },
+              "leftValue": "={{ $json.data.lead.score }}",
+              "rightValue": 70
             }
-          ],
-          "combinator": "and"
+          ]
         }
       },
-      "id": "node-filter",
-      "name": "Hot ICP Fit (>= 70)",
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 2,
-      "position": [
-        780,
-        520
-      ]
+      "typeVersion": 2
     },
     {
-      "parameters": {
-        "channel": "<YOUR_SLACK_CHANNEL>",
-        "text": "=*Hot Embers Lead (Score {{ $json.data.lead.score }}/100)*\n*{{ $json.data.lead.name }}* \u2014 {{ $json.data.lead.title }} at {{ $json.data.lead.company }}\n*Why ICP:* {{ $json.data.lead.icp_reason }}\n*Signal:* {{ $json.data.engagement.recent[0]?.engagement_type || 'engagement' }} on {{ $json.data.engagement.recent[0]?.post_author_name || 'watched post' }}\n*Profile:* {{ $json.data.lead.linkedin_url }}\n*Email:* {{ $json.data.lead.contact?.email || 'Not stored yet' }}"
-      },
       "id": "node-slack",
-      "name": "Alert Slack",
+      "name": "Post Alert to Slack",
       "type": "n8n-nodes-base.slack",
-      "typeVersion": 2.2,
-      "position": [
-        1080,
-        420
-      ]
+      "position": [1080, 420],
+      "parameters": {
+        "text": "=*Hot Embers Lead (Score {{ $json.data.lead.score }}/100)*\n*{{ $json.data.lead.name }}* — {{ $json.data.lead.title }} at {{ $json.data.lead.company }}\n*Why ICP:* {{ $json.data.lead.icp_reason }}\n*Signal:* {{ $json.data.engagement.recent[0]?.engagement_type || 'engagement' }} on {{ $json.data.engagement.recent[0]?.post_author_name || 'watched post' }}\n*Profile:* {{ $json.data.lead.linkedin_url }}\n*Email:* {{ $json.data.lead.contact?.email || 'Not stored yet' }}",
+        "channel": "<YOUR_SLACK_CHANNEL>"
+      },
+      "typeVersion": 2.2
     },
     {
+      "id": "node-hubspot",
+      "name": "Update HubSpot Contact",
+      "type": "n8n-nodes-base.hubspot",
+      "position": [1080, 640],
       "parameters": {
-        "authentication": "oAuth2",
+        "email": "={{ $json.data.lead.contact?.email }}",
         "resource": "contact",
         "operation": "upsert",
-        "email": "={{ $json.data.lead.contact?.email }}",
+        "authentication": "oAuth2",
         "additionalFields": {
-          "firstName": "={{ ($json.data.lead.name || '').split(' ')[0] }}",
-          "lastName": "={{ ($json.data.lead.name || '').split(' ').slice(1).join(' ') }}",
           "jobTitle": "={{ $json.data.lead.title }}",
-          "companyName": "={{ $json.data.lead.company }}",
-          "websiteUrl": "={{ $json.data.lead.company_website }}"
+          "lastName": "={{ ($json.data.lead.name || '').split(' ').slice(1).join(' ') }}",
+          "firstName": "={{ ($json.data.lead.name || '').split(' ')[0] }}",
+          "websiteUrl": "={{ $json.data.lead.company_website }}",
+          "companyName": "={{ $json.data.lead.company }}"
         }
       },
-      "id": "node-hubspot",
-      "name": "Upsert HubSpot Contact",
-      "type": "n8n-nodes-base.hubspot",
-      "typeVersion": 2,
-      "position": [
-        1080,
-        640
-      ]
+      "typeVersion": 2
     }
   ],
+  "settings": {
+    "executionOrder": "v1"
+  },
   "connections": {
-    "Embers Webhook": {
+    "When Embers Lead Created": {
       "main": [
         [
           {
-            "node": "Verify Embers HMAC",
+            "node": "Verify HMAC Signature",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Verify Embers HMAC": {
+    "Verify HMAC Signature": {
       "main": [
         [
           {
-            "node": "Hot ICP Fit (>= 70)",
+            "node": "If ICP Fit >= 70",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Hot ICP Fit (>= 70)": {
+    "If ICP Fit >= 70": {
       "main": [
         [
           {
-            "node": "Alert Slack",
+            "node": "Post Alert to Slack",
             "type": "main",
             "index": 0
           },
           {
-            "node": "Upsert HubSpot Contact",
+            "node": "Update HubSpot Contact",
             "type": "main",
             "index": 0
           }
         ]
       ]
     }
-  },
-  "settings": {
-    "executionOrder": "v1"
   }
 }
