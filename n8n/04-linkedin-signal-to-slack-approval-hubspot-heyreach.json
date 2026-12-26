@@ -30,7 +30,7 @@
         "color": 7,
         "width": 1060,
         "height": 520,
-        "content": "## 1. Verified Signal Intake, Normalization & Deduplication\nReceives signed Embers webhooks, extracts name/grade/comment context, deduplicates retries by LinkedIn URN, and catches malformed payloads."
+        "content": "## 1. Verified Signal Intake, Normalization & Deduplication\nReceives signed Embers LinkedIn buying-signal webhooks and verifies the HMAC-SHA256 signature automatically before anything runs. Normalizes lead name, title, company, ICP fit score, and exact engagement context into flat fields, deduplicates webhook retries using the LinkedIn URN and event type, and routes any malformed payload to #ops-alerts so broken events never enter your CRM."
       }
     },
     {
@@ -46,7 +46,7 @@
         "color": 7,
         "width": 340,
         "height": 620,
-        "content": "## 2. ICP Tier Routing\nRoutes leads into Hot ICP (>=80), Warm ICP (60-79), or Low / Non-ICP."
+        "content": "## 2. ICP Tier Routing\nSplits every verified signal into three actionable lanes using Embers ICP match and priority score. Hot ICP buyers scoring 80 or higher fast-track into human Slack approval. Warm ICP buyers scoring 60 to 79 enter CRM nurture. Borderline or non-ICP signals go to an audit channel instead of wasting rep time."
       }
     },
     {
@@ -62,7 +62,7 @@
         "color": 7,
         "width": 1060,
         "height": 440,
-        "content": "## 3. Hot Lead: AI Opener Draft & Slack Human Approval\nDrafts a signal-grounded LinkedIn opener in Embers and waits for a rep to approve or reject directly in Slack."
+        "content": "## 3. Hot Lead: AI Opener Draft & Slack Human Approval\nCalls Embers Write Opener to draft a tailored LinkedIn message grounded in the exact post or comment that surfaced the buyer. Then posts an interactive Slack approval card in #sales-approvals showing their role, company, score, signal reason, and draft opener so a rep can approve or reject with one click before any outreach starts."
       }
     },
     {
@@ -78,7 +78,7 @@
         "color": 7,
         "width": 980,
         "height": 820,
-        "content": "## 4. Closed-Loop Execution: CRM, HeyReach & Embers Writeback\nApproved leads upsert into HubSpot (or note LinkedIn-only enrollment), enroll in HeyReach, and mark Contacted. Rejected leads train Embers ICP scoring and dismiss cleanly."
+        "content": "## 4. Closed-Loop Execution: CRM, HeyReach & Embers Writeback\nWhen a rep clicks Approve, the workflow checks whether a verified work email is stored before upserting the contact in HubSpot (or posting a LinkedIn-only confirmation if no email exists), pushes the buyer into your connected HeyReach destination via Embers, and updates the lead status to contacted. When rejected, it sends negative ICP feedback back to Embers to sharpen future scoring and marks the lead dismissed."
       }
     },
     {
@@ -94,7 +94,7 @@
         "color": 7,
         "width": 1060,
         "height": 540,
-        "content": "## 5. Warm ICP Nurture & Borderline ICP Audit\nWarm ICP leads (60-79) sync to HubSpot and notify #warm-signals. Borderline or non-ICP signals log to #icp-tuning for scoring review."
+        "content": "## 5. Warm ICP Nurture & Borderline ICP Audit\nWarm ICP leads scoring 60 to 79 check for a stored email before syncing cleanly into HubSpot and alerting #warm-signals so reps can follow up manually without cluttering fast-track approvals. Borderline or non-ICP engagers log to #icp-tuning so your team can spot near-miss titles or negative industries to refine your Embers ICP."
       }
     },
     {
